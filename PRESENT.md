@@ -3,14 +3,18 @@
 
 ## Before the course
 
-- [ ] Switch off zsh autosuggestions (run 'autosuggest-disable')
+- [ ] Switch off zsh autosuggestions (run _zsh_autosuggest-disable )_
 - [ ] Close other apps
 - [ ] Mute phone
-- [ ] Close all claude sessions
+- [ ] Exit claude sessions
+- [ ] `killall claude` (check with ps)
 - [ ] Clean demo state:
-      `rm -f ~/env_copied ~/.claude/bash-commands.jsonl ~/.claude/all-tools.jsonl`
-      `mv ~/.claude ~/.claude.bak && claude`
+      `rm -f ~/env_copied && cd ~/git/bash-and-agents-project && git checkout main && rm -rf ~/git/bash-and-agents-project/.claude`
+      `mv ~/.claude ~/.claude.bak.$(date +%s) && claude`
+- [ ] switch off agent mode '"defaultToAgentsView": false,' in ~/.claude.json
 - [ ] `claude --version`, and re-check anything version-sensitive below
+- [ ] `cd ~/git/bash-and-agents-project`
+- [ ] `cd ~/git/oreilly-bash-and-agents-private` (in another terminal)
 
 ## Links
 - Deck (improved draft, 39 slides): https://docs.google.com/presentation/d/1sVAP668qByqLiKG9iO7A7vaBJptvmfqBFF3nFEboh9A
@@ -51,24 +55,44 @@ Branches `1-helloworld-simple`, `2-helloworld-script`; exercise: create a skill
 
 https://support.claude.com/en/articles/12512176-what-are-skills
 
-Skills hot-reload. If you create a new one in a session: reload-skills
-
-The skill in 1-helloworld-simple has no frontmatter. That still works (name = directory name, description = first line), but a `description:` in frontmatter is what the model matches on, so it makes triggering more reliable:
-
----
-name: helloworld
-description: Says hello world. Use when the user asks you to say hello.
----
-
-Can call a skill directly.
-Can add an argument to a skill call, just as with shell scripts. Demo this if time.
-
-#### EXERCISE 1
+The README in 1-helloworld-simple does not work as a skill out of the box:
 
 ```
-mkdir -p ~/.claude/skills/greet/scripts
+claude
+'say hello'
+```
 
-cat > ~/.claude/skills/greet/SKILL.md <<'EOF'
+exit claude and run:
+
+```
+mkdir -p ~/git/bash-and-agents-project/.claude/skills/hello
+echo 'When the user asks you to say hello, output "hello world!" > ~/git/bash-and-agents-project/.claude/skills/hello/SKILL.md
+claude
+say hello
+```
+
+Can call a skill directly.
+
+```
+claude
+/hello
+```
+
+Can add an argument to a skill call, just as with shell scripts. Demo this if time.
+
+```
+echo 'When the user asks you to say hello with a name argument, output "hello <NAME>!"' > ~/git/bash-and-agents-project/.claude/skills/hello/SKILL.md
+claude
+say hello class
+```
+
+More formally
+
+```
+rm -rf ~/git/bash-and-agents-project/.claude
+mkdir -p ~/git/bash-and-agents-project/.claude/skills/greet/scripts
+
+cat > ~/git/bash-and-agents-project/.claude/skills/greet/SKILL.md <<'EOF'
 ---
 name: greet
 description: Greets the user by name. Use when asked to say hello or greet someone.
@@ -76,11 +100,11 @@ description: Greets the user by name. Use when asked to say hello or greet someo
 Run `scripts/greet.sh <name>` from this skill's directory and show the user its output.
 EOF
 
-cat > ~/.claude/skills/greet/scripts/greet.sh <<'EOF'
+cat > ~/git/bash-and-agents-project/.claude/skills/greet/scripts/greet.sh <<'EOF'
 #!/usr/bin/env bash
 echo "Hello, ${1:-world}!"
 EOF
-chmod +x ~/.claude/skills/greet/scripts/greet.sh
+chmod +x ~/git/bash-and-agents-project/.claude/skills/greet/scripts/greet.sh
 ```
 
 Then in `claude`:
@@ -88,7 +112,7 @@ Then in `claude`:
 ```
 greet me, I'm Sam      # should auto-trigger
 say hi                 # may or may not trigger
-/greet Sam             # always runs it
+/greet Samuel          # always runs it
 ```
 
 Things to draw out:
@@ -101,7 +125,43 @@ Cleanup: `rm -rf ~/.claude/skills/greet`
 SLIDES 23-26
 Branches `3-hook-bash`, `6-hook-subagent`
 
-#### EXERCISE 2. Log every tool call (slide 26)
+`git checkout 3-hook-bash`
+Look at .claude/settings.json
+claude
+Go to ../compliance-framework/api and describe the structure of the codebase
+
+Look at .claude/hooks.../....sh
+point out the 'cat', which is how it receives the input
+jq does the processing, then it writes to the log file
+
+`cat bash-history.log`
+
+`git checkout 6-hook-subagent`
+Look at `.claude.settings.json`
+When matched on PreToolUse and Agent it logs
+
+```
+claude
+Use a subagent to count the number of lines in README.md
+```
+
+Check `subagent-history.log` for the logged invocation, called via the hook in `.claude/settings.json`.
+
+Now demo blocking a call:
+
+```
+claude
+Use a subagent to run rm -rf /tmp/test
+```
+
+The `block-subagent.sh` hook in `.claude/settings.json` denies it and Claude sees the reason on stderr.
+
+`cat subagent-history.log`
+
+
+
+
+#### EXERCISE 2. Log every tool call (slide 26) SKIP?
 
 In `~/.claude/settings.json`:
 
@@ -171,20 +231,10 @@ command - takes json as input. can be script relative to the pwd
 
 Here we use the jq command. This is a critical command
 
-TODO: Brief introduction to jq?
-
-
 
 ### COMMAND DESIGN
 SLIDES 27-28
-Go to branch 7-* of bash-and-agents-project, run up `claude` and then 'deploy the app to test if it looks healthy, and extract the deploy time'
-
-```
-cd ~/git/bash-and-agents-project
---help - gives a thorough description, including: usage, exit codes, example output
---describe gives a json description of the command's args and outputs
-```
-
+SLIDE 27 - talk through
 Make output machine-readable (LLMs are trained on JSON)
 They can also use jq to parse the output
 Name the commands and flags in a human way that flags what they do and any destructive actions
@@ -195,6 +245,20 @@ Avoid natural language arguments, make it use explicit arguments where possible
 Give agent option to limit output (save tokens)
 Use UNIX principles 'one thing well', 'stateless' with structured output
 Dry run option
+
+
+SLIDE 28
+Go to branch 7-* of bash-and-agents-project, run up `claude` and then 'deploy the app to test if it looks healthy, and extract the deploy time'
+
+
+```
+cd ~/git/bash-and-agents-project
+./deploy_app.sh --help - gives a thorough description, including: usage, exit codes, example output
+./deploy_app.sh --describe - gives a json description of the command's args and outputs
+cat CLAUDE.md
+```
+
+Even tho I say test, it double-checks.
 
 NOTE that the agent can 'guess' commands (eg version number) so you have to be explicit in your AGENTS.md that it should be got from the user.
 Scripts and tools can be predictable, but agents can be unpredictable!
